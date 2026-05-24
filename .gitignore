@@ -19,3 +19,6 @@ __pycache__/
 .vscode/
 .idea/
 *.log
+
+# Runtime detection tuning (per-machine)
+backend/detection_settings.json

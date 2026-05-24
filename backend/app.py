@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from pathlib import Path
 import threading
 import time
 from typing import Any, Literal, Optional
@@ -8,9 +9,10 @@ from uuid import uuid4
 import cv2
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 import mediapipe as mp
 import numpy as np
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import qrcode
 import qrcode.image.svg
 
@@ -63,10 +65,390 @@ class CameraDetectResponse(DetectResponse):
     debug: Optional[DetectionDebug] = None
 
 
-app = FastAPI(title="WaveBack Local Backend", version="0.1.0")
+class DetectionSettings(BaseModel):
+    gesture_cooldown_sec: float = Field(
+        4.0,
+        ge=0,
+        le=60,
+        description="Seconds before the same gesture can be counted again.",
+    )
+    thumb_up_min_score: int = Field(
+        3,
+        ge=1,
+        le=5,
+        description="Thumb-up score required. Lower = easier to trigger.",
+    )
+    thumb_down_min_score: int = Field(
+        3,
+        ge=1,
+        le=5,
+        description="Thumb-down score required. Lower = easier to trigger.",
+    )
+    smile_mouth_ratio_min: float = Field(
+        0.38,
+        ge=0.2,
+        le=0.6,
+        description="Minimum mouth-to-face width ratio for a smile.",
+    )
+    smile_mouth_width_min: float = Field(
+        0.115,
+        ge=0.05,
+        le=0.25,
+        description="Minimum mouth width for a smile.",
+    )
+    smile_score_min: float = Field(
+        14.0,
+        ge=1,
+        le=40,
+        description="Composite smile score threshold.",
+    )
+    smile_wide_mouth_width_min: float = Field(
+        0.135,
+        ge=0.08,
+        le=0.3,
+        description="Wide-mouth smile width shortcut.",
+    )
+    smile_wide_score_min: float = Field(
+        16.0,
+        ge=1,
+        le=40,
+        description="Wide-mouth smile score shortcut.",
+    )
+    smile_corner_lift_min: float = Field(
+        0.012,
+        ge=0,
+        le=0.08,
+        description="Minimum corner lift for corner-based smile detection.",
+    )
+    smile_corner_ratio_min: float = Field(
+        0.34,
+        ge=0.15,
+        le=0.6,
+        description="Mouth ratio for corner-based smile detection.",
+    )
+    smile_corner_width_min: float = Field(
+        0.105,
+        ge=0.05,
+        le=0.25,
+        description="Mouth width for corner-based smile detection.",
+    )
+    negative_downturn_strict: float = Field(
+        0.032,
+        ge=0.005,
+        le=0.1,
+        description="Strong mouth downturn required (strict negative face).",
+    )
+    negative_downturn_relaxed: float = Field(
+        0.024,
+        ge=0.005,
+        le=0.1,
+        description="Relaxed mouth downturn with brow tension.",
+    )
+    negative_brow_tension_min: float = Field(
+        0.018,
+        ge=0.005,
+        le=0.08,
+        description="Minimum brow tension for relaxed negative face.",
+    )
+    negative_brow_tension_strict: float = Field(
+        0.025,
+        ge=0.005,
+        le=0.08,
+        description="Strong brow tension for strict negative face.",
+    )
+    negative_score_strict: float = Field(
+        5.4,
+        ge=0.5,
+        le=20,
+        description="Negative score for strict downturn path.",
+    )
+    negative_score_relaxed: float = Field(
+        5.8,
+        ge=0.5,
+        le=20,
+        description="Negative score for brow-tension paths.",
+    )
+    negative_compact_mouth_width_max: float = Field(
+        0.118,
+        ge=0.05,
+        le=0.25,
+        description="Mouth must be narrower than this for compact-mouth negative.",
+    )
+    negative_compact_mouth_ratio_max: float = Field(
+        0.32,
+        ge=0.1,
+        le=0.6,
+        description="Mouth ratio must be below this for compact-mouth negative.",
+    )
+    negative_brow_mouth_ratio_max: float = Field(
+        0.28,
+        ge=0.1,
+        le=0.6,
+        description="Mouth ratio cap when using brow-tension negative path.",
+    )
+    negative_mouth_open_max: float = Field(
+        0.018,
+        ge=0.005,
+        le=0.06,
+        description="Mouth openness below this counts as compressed/sad.",
+    )
+
+
+DETECTION_SETTINGS_FIELD_HELP: dict[str, dict[str, str]] = {
+    "gesture_cooldown_sec": {
+        "label": "Repeat gesture cooldown (seconds)",
+        "summary": "Blocks the same gesture from being counted twice in a row.",
+        "help": (
+            "Example: 4 means after a smile is counted, another smile won't count for 4 seconds.\n\n"
+            "Too many duplicate counts from one person? Increase (try 6–8).\n"
+            "Legitimate gestures not registering often enough? Decrease (try 2–3)."
+        ),
+    },
+    "thumb_up_min_score": {
+        "label": "Thumbs up — minimum score",
+        "summary": "How many thumb-up cues must match (1 = easiest, 5 = strictest).",
+        "help": (
+            "Example: 3 = default. The system checks thumb position, direction, and folded fingers.\n\n"
+            "Thumbs up missed too often? Lower to 2.\n"
+            "False positive thumbs up? Raise to 4."
+        ),
+    },
+    "thumb_down_min_score": {
+        "label": "Thumbs down — minimum score",
+        "summary": "How many thumb-down cues must match (1 = easiest, 5 = strictest).",
+        "help": (
+            "Example: 3 = default.\n\n"
+            "Thumbs down missed? Lower to 2.\n"
+            "Random hand poses counted as thumbs down? Raise to 4."
+        ),
+    },
+    "smile_mouth_ratio_min": {
+        "label": "Smile — mouth width vs face",
+        "summary": "How wide the mouth looks compared to the face (0.38 ≈ clear smile).",
+        "help": (
+            "Example: 0.38 = needs a fairly wide mouth relative to the face.\n\n"
+            "Smiles not detected (neutral face only)? Lower to 0.34–0.36.\n"
+            "Neutral faces counted as smiles? Raise to 0.40–0.42."
+        ),
+    },
+    "smile_mouth_width_min": {
+        "label": "Smile — minimum mouth width",
+        "summary": "Absolute mouth width on the face mesh.",
+        "help": (
+            "Example: 0.115 works for the ESP32 camera at arm's length.\n\n"
+            "Smiles missed at distance? Lower to 0.10.\n"
+            "False smile triggers? Raise to 0.12–0.13."
+        ),
+    },
+    "smile_score_min": {
+        "label": "Smile — overall score",
+        "summary": "Combined smile strength (shown as smile= in debug line).",
+        "help": (
+            "Watch the debug line: smile=12 means below default threshold 14.\n\n"
+            "People smile but nothing counts? Lower to 12–13.\n"
+            "Too many false smiles? Raise to 16–18."
+        ),
+    },
+    "smile_wide_mouth_width_min": {
+        "label": "Smile — big grin width shortcut",
+        "summary": "Very wide mouths can count as smile with a higher score bar.",
+        "help": (
+            "Example: wide grin with mouth width 0.14+ can pass even if other checks are borderline.\n\n"
+            "Big laughs not counting? Lower wide width to 0.12 or lower wide score.\n"
+            "Open mouths without smiling counted? Raise wide score to 18+."
+        ),
+    },
+    "smile_wide_score_min": {
+        "label": "Smile — big grin score shortcut",
+        "summary": "Score needed when the mouth is very wide.",
+        "help": (
+            "Pairs with 'big grin width shortcut' above.\n\n"
+            "False positives on talking/yawning? Raise to 18–20.\n"
+            "Only huge grins detected? Lower to 14–15."
+        ),
+    },
+    "smile_corner_lift_min": {
+        "label": "Smile — corner lift",
+        "summary": "How much mouth corners turn up (subtle smiles).",
+        "help": (
+            "Example: 0.012 catches a light smile; 0.02 needs a stronger one.\n\n"
+            "Subtle smiles missed? Lower to 0.008–0.010.\n"
+            "Neutral face triggers smile? Raise to 0.015+."
+        ),
+    },
+    "smile_corner_ratio_min": {
+        "label": "Smile — corner path mouth ratio",
+        "summary": "Mouth width ratio when using corner-lift detection.",
+        "help": (
+            "Used together with corner lift for a third way to detect smiles.\n\n"
+            "Corner smiles missed? Lower to 0.30–0.32.\n"
+            "False smiles? Raise to 0.36+."
+        ),
+    },
+    "smile_corner_width_min": {
+        "label": "Smile — corner path mouth width",
+        "summary": "Mouth width when using corner-lift detection.",
+        "help": (
+            "Example: 0.105 for a small lifted-corner smile.\n\n"
+            "Light smiles missed? Lower to 0.09.\n"
+            "False positives? Raise to 0.11+."
+        ),
+    },
+    "negative_downturn_strict": {
+        "label": "Sad face — strong frown",
+        "summary": "How downturned the mouth must be (strict path).",
+        "help": (
+            "Example: 0.032 = clear frown. Check neg= in the debug line.\n\n"
+            "Kiosk says 'sorry' too often? Raise to 0.036–0.040.\n"
+            "Obvious frowns missed? Lower to 0.028."
+        ),
+    },
+    "negative_downturn_relaxed": {
+        "label": "Sad face — mild frown + brows",
+        "summary": "Lower downturn when brows also look tense.",
+        "help": (
+            "Second path: mild frown plus furrowed brows.\n\n"
+            "Too many false negatives? Raise this and brow tension values.\n"
+            "Angry/sad faces missed? Lower slightly (0.020–0.022)."
+        ),
+    },
+    "negative_brow_tension_min": {
+        "label": "Sad face — brow tension (relaxed path)",
+        "summary": "How furrowed the brows must look with a mild frown.",
+        "help": (
+            "Example: 0.018 = noticeable brow furrow.\n\n"
+            "Neutral face triggers sorry? Raise to 0.022–0.025.\n"
+            "Frown + brow anger missed? Lower to 0.014."
+        ),
+    },
+    "negative_brow_tension_strict": {
+        "label": "Sad face — brow tension (strict path)",
+        "summary": "Strong brow furrow without a big frown.",
+        "help": (
+            "Third path: tense brows and a tight/closed mouth.\n\n"
+            "False sorry on concentrating faces? Raise to 0.028+.\n"
+            "Frustrated look missed? Lower to 0.020."
+        ),
+    },
+    "negative_score_strict": {
+        "label": "Sad face — strict score",
+        "summary": "Overall negative score for the strong frown path (neg= in debug).",
+        "help": (
+            "Example: neg=6.2 passes at default 5.4; neg=5.0 does not.\n\n"
+            "Too many false sorry messages? Raise to 6.5–7.5.\n"
+            "Clear frowns ignored? Lower to 4.5–5.0."
+        ),
+    },
+    "negative_score_relaxed": {
+        "label": "Sad face — relaxed score",
+        "summary": "Score needed for brow-tension paths.",
+        "help": (
+            "Used with mild frown or strict brow paths.\n\n"
+            "Sorry screen too sensitive? Raise to 6.5–7.0.\n"
+            "Sad faces not offering coupon? Lower to 5.0–5.5."
+        ),
+    },
+    "negative_compact_mouth_width_max": {
+        "label": "Sad face — max mouth width",
+        "summary": "Frown must be on a relatively small/tight mouth.",
+        "help": (
+            "Example: 0.118 — wide open mouths won't count as sad (avoids yawn/laugh false negatives).\n\n"
+            "Laughing triggers sorry? Lower to 0.11.\n"
+            "Sad with open mouth missed? Raise to 0.13."
+        ),
+    },
+    "negative_compact_mouth_ratio_max": {
+        "label": "Sad face — max mouth ratio",
+        "summary": "Mouth must be narrow relative to face for frown detection.",
+        "help": (
+            "Example: 0.32 filters out wide-mouth expressions.\n\n"
+            "False sorry on neutral faces? Lower to 0.28–0.30.\n"
+            "Sad face missed? Raise to 0.34–0.36."
+        ),
+    },
+    "negative_brow_mouth_ratio_max": {
+        "label": "Sad face — brow path mouth ratio",
+        "summary": "Mouth ratio cap when using brow-tension only.",
+        "help": (
+            "Tightens brow-only negative detection.\n\n"
+            "Sorry too often from brow path? Lower to 0.24–0.26.\n"
+            "Brow anger missed? Raise to 0.30."
+        ),
+    },
+    "negative_mouth_open_max": {
+        "label": "Sad face — max mouth openness",
+        "summary": "Mouth must be fairly closed to look 'compressed/sad'.",
+        "help": (
+            "Example: 0.018 — open talking mouth won't count as sad.\n\n"
+            "Yawning/talking triggers sorry? Lower to 0.014–0.016.\n"
+            "Sad with parted lips missed? Raise to 0.020–0.022."
+        ),
+    },
+}
+
+
+DETECTION_SETTINGS_UI_GROUPS: list[dict[str, Any]] = [
+    {
+        "id": "general",
+        "title": "General",
+        "description": "Tip: watch the debug line under the camera while you tweak — numbers update live.",
+        "fields": ["gesture_cooldown_sec"],
+    },
+    {
+        "id": "positive_smile",
+        "title": "Positive — Smile",
+        "description": "False positive smiles? Raise values. Real smiles missed? Lower values.",
+        "fields": [
+            "smile_mouth_ratio_min",
+            "smile_mouth_width_min",
+            "smile_score_min",
+            "smile_wide_mouth_width_min",
+            "smile_wide_score_min",
+            "smile_corner_lift_min",
+            "smile_corner_ratio_min",
+            "smile_corner_width_min",
+        ],
+    },
+    {
+        "id": "positive_thumbs",
+        "title": "Positive — Thumbs up",
+        "description": "False positive thumbs up? Raise score. Missed thumbs up? Lower score (min 1).",
+        "fields": ["thumb_up_min_score"],
+    },
+    {
+        "id": "negative_thumbs",
+        "title": "Negative — Thumbs down",
+        "description": "False positive thumbs down? Raise score. Missed thumbs down? Lower score (min 1).",
+        "fields": ["thumb_down_min_score"],
+    },
+    {
+        "id": "negative_face",
+        "title": "Negative — Sad / angry face",
+        "description": "Kiosk showing sorry too often? Raise downturn & score values. Sad faces ignored? Lower them.",
+        "fields": [
+            "negative_downturn_strict",
+            "negative_downturn_relaxed",
+            "negative_brow_tension_min",
+            "negative_brow_tension_strict",
+            "negative_score_strict",
+            "negative_score_relaxed",
+            "negative_compact_mouth_width_max",
+            "negative_compact_mouth_ratio_max",
+            "negative_brow_mouth_ratio_max",
+            "negative_mouth_open_max",
+        ],
+    },
+]
+
+
+app = FastAPI(title="GestureCX Backend", version="0.1.0")
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 EVENTS: list[FeedbackEvent] = []
-GESTURE_COOLDOWN_SEC = 4.0
+DETECTION_SETTINGS_PATH = Path(__file__).resolve().parent / "detection_settings.json"
 _last_recorded_at: float = 0.0
 _last_recorded_gesture: Optional[Gesture] = None
 CAMERA_JPG_URL = "http://127.0.0.1:8001/jpg"
@@ -101,6 +483,72 @@ GESTURE_TO_RATING: dict[str, Rating] = {
 }
 
 
+def load_detection_settings() -> DetectionSettings:
+    if DETECTION_SETTINGS_PATH.exists():
+        try:
+            return DetectionSettings.model_validate_json(DETECTION_SETTINGS_PATH.read_text())
+        except Exception:
+            pass
+    return DetectionSettings()
+
+
+def save_detection_settings(settings: DetectionSettings) -> None:
+    DETECTION_SETTINGS_PATH.write_text(settings.model_dump_json(indent=2))
+
+
+DETECTION_SETTINGS = load_detection_settings()
+
+
+def get_detection_settings() -> DetectionSettings:
+    return DETECTION_SETTINGS
+
+
+def set_detection_settings(settings: DetectionSettings) -> DetectionSettings:
+    global DETECTION_SETTINGS
+    DETECTION_SETTINGS = settings
+    save_detection_settings(settings)
+    return DETECTION_SETTINGS
+
+
+def detection_settings_payload() -> dict[str, Any]:
+    schema = DetectionSettings.model_json_schema()
+    properties = schema.get("properties", {})
+    groups: list[dict[str, Any]] = []
+    for group in DETECTION_SETTINGS_UI_GROUPS:
+        fields: list[dict[str, Any]] = []
+        for key in group["fields"]:
+            field_schema = properties.get(key, {})
+            field_help = DETECTION_SETTINGS_FIELD_HELP.get(key, {})
+            fields.append(
+                {
+                    "key": key,
+                    "label": field_help.get("label", key.replace("_", " ")),
+                    "summary": field_help.get("summary", field_schema.get("description", "")),
+                    "help": field_help.get(
+                        "help",
+                        field_schema.get("description", "Adjust and watch the live preview."),
+                    ),
+                    "minimum": field_schema.get("minimum"),
+                    "maximum": field_schema.get("maximum"),
+                    "step": 1 if field_schema.get("type") == "integer" else 0.001,
+                }
+            )
+        groups.append(
+            {
+                "id": group["id"],
+                "title": group["title"],
+                "description": group["description"],
+                "fields": fields,
+            }
+        )
+    return {
+        "settings": DETECTION_SETTINGS.model_dump(),
+        "defaults": DetectionSettings().model_dump(),
+        "groups": groups,
+        "live_update": True,
+    }
+
+
 def classify_fake_gesture(gesture: str) -> DetectResponse:
     normalized = gesture.strip().lower()
     if normalized in ("none", "no_gesture", "unknown", ""):
@@ -124,10 +572,11 @@ def record_event(result: DetectResponse) -> Optional[FeedbackEvent]:
     if not result.detected or result.rating is None or result.gesture is None:
         return None
 
+    settings = get_detection_settings()
     now = time.perf_counter()
     if (
         result.gesture == _last_recorded_gesture
-        and (now - _last_recorded_at) < GESTURE_COOLDOWN_SEC
+        and (now - _last_recorded_at) < settings.gesture_cooldown_sec
     ):
         return None
 
@@ -301,12 +750,13 @@ def classify_hand_landmarks(hand_landmarks: Any, hand_count: int) -> tuple[Detec
         down_score=down_score,
     )
 
-    if up_score >= 3 and up_score >= down_score:
+    settings = get_detection_settings()
+    if up_score >= settings.thumb_up_min_score and up_score >= down_score:
         confidence = min(0.95, 0.55 + up_score * 0.08)
         debug.reason = "classified thumbs_up"
         return DetectResponse(detected=True, rating="positive", gesture="thumbs_up", confidence=confidence), debug
 
-    if down_score >= 3:
+    if down_score >= settings.thumb_down_min_score:
         confidence = min(0.95, 0.55 + down_score * 0.08)
         debug.reason = "classified thumbs_down"
         return DetectResponse(detected=True, rating="negative", gesture="thumbs_down", confidence=confidence), debug
@@ -342,11 +792,22 @@ def classify_smile(face_landmarks: Any) -> tuple[DetectResponse, float, float, f
     width_to_open = mouth_width / max(mouth_open, 0.008)
     smile_score = round(mouth_ratio * 50 + mouth_width * 40 + width_to_open * 1.5 + max(corner_lift, 0) * 60, 2)
 
-    # Require a clearer smile; neutral faces were still over-counting.
+    settings = get_detection_settings()
     is_smile = (
-        (mouth_ratio >= 0.38 and mouth_width >= 0.115 and smile_score >= 14.0)
-        or (mouth_width >= 0.135 and smile_score >= 16.0)
-        or (corner_lift > 0.012 and mouth_ratio >= 0.34 and mouth_width >= 0.105)
+        (
+            mouth_ratio >= settings.smile_mouth_ratio_min
+            and mouth_width >= settings.smile_mouth_width_min
+            and smile_score >= settings.smile_score_min
+        )
+        or (
+            mouth_width >= settings.smile_wide_mouth_width_min
+            and smile_score >= settings.smile_wide_score_min
+        )
+        or (
+            corner_lift > settings.smile_corner_lift_min
+            and mouth_ratio >= settings.smile_corner_ratio_min
+            and mouth_width >= settings.smile_corner_width_min
+        )
     )
     if is_smile:
         confidence = min(0.95, 0.4 + mouth_ratio * 1.2 + mouth_width * 2.0)
@@ -385,7 +846,8 @@ def classify_negative_face(
     downturn = max(-(corner_lift or 0.0), 0.0)
     brow_eye_distance = ((left_eye_top.y - left_inner_brow.y) + (right_eye_top.y - right_inner_brow.y)) / 2
     brow_tension = max(0.0, 0.035 - brow_eye_distance)
-    compressed_mouth = mouth_open < 0.018
+    settings = get_detection_settings()
+    compressed_mouth = mouth_open < settings.negative_mouth_open_max
 
     negative_score = round(
         downturn * 150
@@ -396,11 +858,28 @@ def classify_negative_face(
     )
 
     # Avoid confusing a wide open/laughing mouth for a negative expression.
-    compact_mouth = (mouth_width or 0.0) <= 0.118 and (mouth_ratio or 0.0) <= 0.32
+    compact_mouth = (
+        (mouth_width or 0.0) <= settings.negative_compact_mouth_width_max
+        and (mouth_ratio or 0.0) <= settings.negative_compact_mouth_ratio_max
+    )
     is_negative_face = (
-        (downturn >= 0.032 and compact_mouth and negative_score >= 5.4)
-        or (downturn >= 0.024 and brow_tension >= 0.018 and compact_mouth and negative_score >= 5.8)
-        or (brow_tension >= 0.025 and compressed_mouth and (mouth_ratio or 0.0) <= 0.28 and negative_score >= 5.8)
+        (
+            downturn >= settings.negative_downturn_strict
+            and compact_mouth
+            and negative_score >= settings.negative_score_strict
+        )
+        or (
+            downturn >= settings.negative_downturn_relaxed
+            and brow_tension >= settings.negative_brow_tension_min
+            and compact_mouth
+            and negative_score >= settings.negative_score_relaxed
+        )
+        or (
+            brow_tension >= settings.negative_brow_tension_strict
+            and compressed_mouth
+            and (mouth_ratio or 0.0) <= settings.negative_brow_mouth_ratio_max
+            and negative_score >= settings.negative_score_relaxed
+        )
     )
 
     if is_negative_face:
@@ -758,6 +1237,27 @@ def reset() -> dict[str, str]:
     return {"status": "reset"}
 
 
+@app.get("/admin/detection-settings")
+def get_admin_detection_settings() -> dict[str, Any]:
+    return detection_settings_payload()
+
+
+@app.put("/admin/detection-settings")
+def put_admin_detection_settings(settings: DetectionSettings) -> dict[str, Any]:
+    set_detection_settings(settings)
+    payload = detection_settings_payload()
+    payload["status"] = "saved"
+    return payload
+
+
+@app.post("/admin/detection-settings/reset")
+def reset_admin_detection_settings() -> dict[str, Any]:
+    set_detection_settings(DetectionSettings())
+    payload = detection_settings_payload()
+    payload["status"] = "reset"
+    return payload
+
+
 @app.get("/kiosk", response_class=HTMLResponse)
 def kiosk() -> str:
     return """
@@ -765,7 +1265,7 @@ def kiosk() -> str:
 <html>
   <head>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>WaveBack</title>
+    <title>GestureCX</title>
     <style>
       :root {
         color-scheme: dark;
@@ -776,6 +1276,9 @@ def kiosk() -> str:
         --muted: rgba(255, 250, 241, 0.72);
         --accent: #75f0a2;
         --accent-2: #f6d365;
+        --kiosk-pad: clamp(18px, 2.2vw, 36px);
+        --kiosk-pad-top: clamp(32px, 4vh, 56px);
+        --kiosk-gap: clamp(10px, 1.4vh, 18px);
       }
 
       * { box-sizing: border-box; }
@@ -793,13 +1296,17 @@ def kiosk() -> str:
       }
 
       .shell {
-        min-height: 100vh;
+        position: relative;
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100dvh;
         display: grid;
         grid-template-rows: auto minmax(0, 1fr) auto;
-        gap: clamp(22px, 3vw, 44px);
+        gap: var(--kiosk-gap);
         align-items: center;
         justify-items: center;
-        padding: clamp(28px, 4vw, 64px);
+        padding: var(--kiosk-pad-top) var(--kiosk-pad) var(--kiosk-pad);
+        overflow: hidden;
       }
 
       .brand {
@@ -824,13 +1331,30 @@ def kiosk() -> str:
         box-shadow: 0 0 28px rgba(117, 240, 162, 0.85);
       }
 
+      .kiosk-logo {
+        position: absolute;
+        top: var(--kiosk-pad-top);
+        left: var(--kiosk-pad);
+        z-index: 2;
+        display: block;
+        width: clamp(72px, 6vw, 108px);
+        height: auto;
+        margin: 0;
+        opacity: 0.95;
+      }
+
+      .hero {
+        width: min(88vw, 760px);
+        text-align: center;
+      }
+
       h1 {
         margin: 0;
         text-align: center;
-        max-width: 1200px;
-        font-size: clamp(58px, 7vw, 124px);
-        line-height: 0.96;
-        letter-spacing: -0.06em;
+        max-width: 760px;
+        font-size: clamp(33px, 3.52vw, 57px);
+        line-height: 1.02;
+        letter-spacing: -0.04em;
       }
 
       .highlight {
@@ -839,11 +1363,11 @@ def kiosk() -> str:
       }
 
       .subtitle {
-        max-width: 1100px;
-        margin: 22px auto 0;
+        max-width: 680px;
+        margin: 10px auto 0;
         color: var(--muted);
-        font-size: clamp(26px, 3vw, 46px);
-        line-height: 1.2;
+        font-size: clamp(15px, 1.49vw, 23px);
+        line-height: 1.25;
         text-align: center;
       }
 
@@ -851,15 +1375,15 @@ def kiosk() -> str:
         display: flex;
         align-items: center;
         justify-content: center;
-        gap: 18px;
-        margin-top: 26px;
+        gap: 10px;
+        margin-top: 12px;
         color: var(--muted);
-        font-size: clamp(18px, 1.7vw, 26px);
+        font-size: clamp(13px, 1.16vw, 17px);
       }
 
       .pulse {
-        width: 18px;
-        height: 18px;
+        width: 11px;
+        height: 11px;
         border-radius: 999px;
         background: var(--accent);
         box-shadow: 0 0 0 rgba(117, 240, 162, 0.7);
@@ -868,27 +1392,35 @@ def kiosk() -> str:
 
       @keyframes pulse {
         0% { box-shadow: 0 0 0 0 rgba(117, 240, 162, 0.7); }
-        70% { box-shadow: 0 0 0 24px rgba(117, 240, 162, 0); }
+        70% { box-shadow: 0 0 0 14px rgba(117, 240, 162, 0); }
         100% { box-shadow: 0 0 0 0 rgba(117, 240, 162, 0); }
       }
 
       .camera-card {
         position: relative;
-        width: min(84vw, 1180px);
-        border-radius: 40px;
-        padding: clamp(14px, 1.6vw, 22px);
+        width: min(52vw, 640px);
+        max-width: 100%;
+        min-height: 0;
+        border-radius: 22px;
+        padding: 12px;
         background: linear-gradient(180deg, var(--panel-strong), rgba(255, 255, 255, 0.06));
         border: 1px solid rgba(255, 255, 255, 0.18);
-        box-shadow: 0 30px 120px rgba(0, 0, 0, 0.38);
+        box-shadow: 0 18px 70px rgba(0, 0, 0, 0.38);
+      }
+
+      .camera-viewport {
+        width: 100%;
+        aspect-ratio: 4 / 3;
+        border-radius: 14px;
+        overflow: hidden;
+        background: #030504;
       }
 
       .camera-frame {
         width: 100%;
-        height: min(60vh, 680px);
+        height: 100%;
         object-fit: cover;
         display: block;
-        border-radius: 28px;
-        background: #030504;
         filter: saturate(1.05) contrast(1.04);
       }
 
@@ -911,7 +1443,7 @@ def kiosk() -> str:
 
       .footer-note {
         color: var(--muted);
-        font-size: clamp(20px, 2vw, 32px);
+        font-size: clamp(12px, 1.05vw, 15px);
         font-weight: 700;
         letter-spacing: 0.08em;
         text-transform: uppercase;
@@ -950,16 +1482,16 @@ def kiosk() -> str:
 
       .thanks h2 {
         margin: 0;
-        font-size: clamp(84px, 11vw, 180px);
+        font-size: clamp(42px, 5.5vw, 90px);
         line-height: 0.95;
         letter-spacing: -0.08em;
       }
 
       .thanks p {
-        margin: 34px auto 0;
-        max-width: 760px;
+        margin: 20px auto 0;
+        max-width: 560px;
         color: var(--muted);
-        font-size: clamp(26px, 3vw, 46px);
+        font-size: clamp(16px, 1.8vw, 26px);
         line-height: 1.2;
       }
 
@@ -1018,19 +1550,42 @@ def kiosk() -> str:
       @media (max-width: 980px) {
         body { overflow: auto; }
         .shell {
+          height: auto;
+          max-height: none;
           grid-template-rows: auto auto auto;
-          gap: 36px;
-          min-height: auto;
+          gap: 20px;
+          min-height: 100dvh;
+          overflow: auto;
         }
-        .camera-card { width: 100%; }
-        .camera-frame { height: auto; aspect-ratio: 4 / 3; }
+        .kiosk-logo {
+          position: static;
+          width: clamp(64px, 18vw, 96px);
+          margin: 0 0 8px;
+        }
+        .hero {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          text-align: left;
+        }
+        h1,
+        .subtitle,
+        .status-row {
+          text-align: left;
+        }
+        .status-row {
+          justify-content: flex-start;
+        }
+        .camera-card { width: min(92vw, 520px); }
+        .camera-viewport { aspect-ratio: 4 / 3; }
       }
     </style>
   </head>
   <body>
     <main class="shell" aria-live="polite">
-      <section>
-        <div class="brand"><span class="brand-mark"></span> WaveBack Feedback</div>
+      <img class="kiosk-logo" src="/static/GestureCX-logo.svg" alt="GestureCX logo">
+      <section class="hero">
+        <div class="brand"><span class="brand-mark"></span> GestureCX</div>
         <h1>Express your <span class="highlight">Experience</span></h1>
         <p class="subtitle">Smile, 👍 or 👎 to share your feedback</p>
         <div class="status-row">
@@ -1040,7 +1595,9 @@ def kiosk() -> str:
       </section>
 
       <aside class="camera-card">
-        <img class="camera-frame" src="/camera/annotated-stream" alt="Live camera preview">
+        <div class="camera-viewport">
+          <img class="camera-frame" src="/camera/stream" alt="Live camera preview">
+        </div>
         <div class="camera-caption">
           <span>Stand in front of the camera</span>
           <span class="privacy">Processed locally</span>
@@ -1060,7 +1617,7 @@ def kiosk() -> str:
             <div class="coupon-value">$10 off</div>
             <div class="coupon-code">Coupon code: WAVEBACK10</div>
           </div>
-          <img class="qr" src="/coupon/qr.svg" alt="QR code for WaveBack $10 coupon">
+          <img class="qr" src="/coupon/qr.svg" alt="QR code for GestureCX $10 coupon">
         </div>
       </div>
     </section>
@@ -1138,12 +1695,14 @@ def dashboard() -> str:
 <html>
   <head>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>WaveBack Dashboard</title>
+    <title>GestureCX Admin Panel</title>
     <style>
       :root { color-scheme: dark; }
       body { margin: 0; font-family: system-ui, sans-serif; background: #101114; color: #f7f7f7; }
-      main { max-width: 960px; margin: 0 auto; padding: 32px 20px; }
+      main { max-width: 1100px; margin: 0 auto; padding: 32px 20px; }
       h1 { margin: 0 0 8px; font-size: 40px; }
+      h2 { margin: 0 0 8px; font-size: 24px; }
+      h3 { margin: 0 0 6px; font-size: 17px; }
       .muted { color: #a8adb7; }
       .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 24px 0; }
       .card { background: #1b1d23; border: 1px solid #2c3038; border-radius: 16px; padding: 20px; }
@@ -1159,12 +1718,49 @@ def dashboard() -> str:
       table { width: 100%; border-collapse: collapse; overflow: hidden; border-radius: 12px; }
       th, td { padding: 12px; border-bottom: 1px solid #2c3038; text-align: left; }
       th { color: #a8adb7; font-size: 13px; }
-      @media (max-width: 700px) { .cards, .camera-panel { grid-template-columns: 1fr; } }
+      .settings-panel { margin: 28px 0; padding: 22px; border: 1px solid #2c3038; border-radius: 16px; background: #15171c; }
+      .settings-toolbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 18px; }
+      .settings-status { color: #75f0a2; font-size: 14px; min-height: 20px; }
+      .settings-groups { display: grid; gap: 18px; }
+      .settings-group { padding: 16px; border-radius: 12px; border: 1px solid #2c3038; background: #1b1d23; }
+      .settings-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 12px; }
+      .setting-label-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+      .setting-field label { font-size: 13px; font-weight: 700; }
+      .setting-field input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #3a404d; background: #0f1116; color: #f7f7f7; font-size: 15px; }
+      .setting-summary { margin-bottom: 6px; color: #8f96a3; font-size: 12px; line-height: 1.35; }
+      .help-icon {
+        width: 22px;
+        height: 22px;
+        flex: 0 0 22px;
+        border-radius: 999px;
+        border: 1px solid #4a5160;
+        background: #252a33;
+        color: #d5dae3;
+        font-size: 13px;
+        font-weight: 800;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .help-icon:hover { background: #313743; border-color: #6b7280; }
+      .setting-help-detail {
+        display: none;
+        margin-top: 8px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: #0f1116;
+        border: 1px solid #2c3038;
+        color: #c5cad3;
+        font-size: 12px;
+        line-height: 1.45;
+        white-space: pre-line;
+      }
+      .setting-field.help-open .setting-help-detail { display: block; }
+      @media (max-width: 700px) { .cards, .camera-panel, .settings-fields { grid-template-columns: 1fr; } }
     </style>
   </head>
   <body>
     <main>
-      <h1>WaveBack Dashboard</h1>
+      <h1>GestureCX Admin Panel</h1>
       <p class="muted">Live camera detection runs automatically. Each detected gesture adds to the count.</p>
 
       <section class="cards">
@@ -1188,6 +1784,17 @@ def dashboard() -> str:
         </div>
       </section>
 
+      <section class="settings-panel">
+        <h2>Detection sensitivity</h2>
+        <p class="muted">Tune positive and negative thresholds. Saved settings apply to the next camera frame immediately — no server restart.</p>
+        <div class="settings-toolbar">
+          <button class="neutral" type="button" onclick="saveDetectionSettings()">Save now</button>
+          <button class="neutral" type="button" onclick="resetDetectionSettings()">Reset to defaults</button>
+          <span id="settings-status" class="settings-status"></span>
+        </div>
+        <div id="settings-form" class="settings-groups"></div>
+      </section>
+
       <h2>Recent Events</h2>
       <table>
         <thead>
@@ -1198,6 +1805,104 @@ def dashboard() -> str:
     </main>
 
     <script>
+      let settingsDebounce = null;
+      let detectionSettingsMeta = null;
+
+      function escapeHtml(value) {
+        return String(value)
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;');
+      }
+
+      function toggleSettingHelp(button) {
+        const field = button.closest('.setting-field');
+        const isOpen = field.classList.toggle('help-open');
+        button.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      }
+
+      function renderSettingsForm(data) {
+        detectionSettingsMeta = data;
+        const root = document.getElementById('settings-form');
+        root.innerHTML = data.groups.map((group) => `
+          <section class="settings-group">
+            <h3>${escapeHtml(group.title)}</h3>
+            <p class="muted">${escapeHtml(group.description)}</p>
+            <div class="settings-fields">
+              ${group.fields.map((field) => `
+                <div class="setting-field">
+                  <div class="setting-label-row">
+                    <label for="setting-${field.key}">${escapeHtml(field.label)}</label>
+                    <button
+                      type="button"
+                      class="help-icon"
+                      aria-label="Help for ${escapeHtml(field.label)}"
+                      aria-expanded="false"
+                      title="Show tuning tips"
+                      onclick="toggleSettingHelp(this)"
+                    >?</button>
+                  </div>
+                  <div class="setting-summary">${escapeHtml(field.summary)}</div>
+                  <input
+                    id="setting-${field.key}"
+                    data-key="${field.key}"
+                    type="number"
+                    step="${field.step}"
+                    min="${field.minimum ?? ''}"
+                    max="${field.maximum ?? ''}"
+                    value="${data.settings[field.key]}"
+                  >
+                  <div class="setting-help-detail">${escapeHtml(field.help)}</div>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        `).join('');
+
+        root.querySelectorAll('input[data-key]').forEach((input) => {
+          input.addEventListener('input', () => {
+            clearTimeout(settingsDebounce);
+            settingsDebounce = setTimeout(saveDetectionSettings, 450);
+          });
+        });
+      }
+
+      function collectDetectionSettings() {
+        const payload = {};
+        document.querySelectorAll('#settings-form input[data-key]').forEach((input) => {
+          payload[input.dataset.key] = Number(input.value);
+        });
+        return payload;
+      }
+
+      async function loadDetectionSettings() {
+        const res = await fetch('/admin/detection-settings');
+        const data = await res.json();
+        renderSettingsForm(data);
+      }
+
+      async function saveDetectionSettings() {
+        const payload = collectDetectionSettings();
+        const res = await fetch('/admin/detection-settings', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        renderSettingsForm(data);
+        document.getElementById('settings-status').textContent =
+          'Saved — live detection is using these values now.';
+      }
+
+      async function resetDetectionSettings() {
+        const res = await fetch('/admin/detection-settings/reset', { method: 'POST' });
+        const data = await res.json();
+        renderSettingsForm(data);
+        document.getElementById('settings-status').textContent =
+          'Reset to defaults — live detection updated.';
+      }
+
       async function refreshStats() {
         const res = await fetch('/stats');
         const stats = await res.json();
@@ -1243,6 +1948,7 @@ def dashboard() -> str:
         await refreshStats();
       }
 
+      loadDetectionSettings();
       refreshStats();
       realDetect();
       setInterval(realDetect, 3000);

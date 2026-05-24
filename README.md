@@ -1,65 +1,70 @@
-# WaveBack
+# GestureCX
 
-WaveBack is an open-source, touchless feedback kiosk for restaurants and retail counters. It uses an ESP32-WROVER camera over USB serial, a local Python camera bridge, and a FastAPI backend with MediaPipe gesture detection to record customer feedback from smiles, thumbs up, and thumbs down.
+GestureCX is an open-source, touchless customer feedback kiosk. An ESP32-WROVER camera streams over USB to a local Python stack; MediaPipe detects smiles, thumbs up, and thumbs down (plus negative facial expressions) without anyone touching a screen.
 
-The customer-facing kiosk runs locally at `http://127.0.0.1:8002/kiosk` and displays a large live camera preview with the prompt:
-
-> Express your Experience  
-> Smile, 👍 or 👎 to share your feedback
+**Customer kiosk:** `http://127.0.0.1:8002/kiosk`  
+**Admin panel:** `http://127.0.0.1:8002/dashboard`
 
 ## Features
 
-- ESP32-WROVER camera capture over USB serial.
-- Local camera bridge exposing JPEG frames over HTTP.
-- FastAPI backend for detection, stats, dashboard, and kiosk UI.
-- MediaPipe hand detection for thumbs up and thumbs down.
-- MediaPipe face mesh heuristics for smile and negative expression detection.
-- Polished kiosk screen with positive thank-you flow and negative coupon flow.
-- Real SVG QR code generation for the demo coupon.
-- Optional I2C 1602 LCD firmware support.
+- ESP32-WROVER camera over USB serial (QVGA JPEG)
+- Local camera bridge (`localhost:8001`) with frame caching
+- FastAPI backend with live gesture detection
+- Consumer-facing kiosk UI (positive thank-you / negative coupon flow)
+- Admin panel with live annotated preview and detection tuning
+- Runtime sensitivity controls (no server restart required)
+- Optional I2C 1602 LCD support on ESP32 (PlatformIO / Arduino)
 
-## Project Structure
+## Architecture
 
 ```text
-backend/                     FastAPI backend and kiosk/dashboard frontend
-camera_serial_localhost/      ESP32 serial camera firmware and local bridge
-camera_web_ap/                Alternative ESP32 camera web AP firmware
-firmware/                     Reference ESP32 firmware binary
-*.md                          Product and implementation docs
+ESP32 camera  --USB serial-->  camera bridge (:8001)
+                                    |
+                                    v
+                             FastAPI backend (:8002)
+                               /kiosk  /dashboard
+                                    |
+                             MediaPipe (hands + face)
 ```
 
-## Local Setup
+## Quick start
 
-Create and activate a Python virtual environment, then install the backend dependencies:
+### 1. Python environment
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.txt
 ```
 
-Start the ESP32 USB camera bridge:
+### 2. Camera bridge
+
+Connect the ESP32, then:
 
 ```bash
 cd camera_serial_localhost
 ../.venv/bin/python tools/local_camera_server.py
 ```
 
-In another terminal, start the backend:
+Default serial port is configured in `tools/local_camera_server.py` (adjust for your machine).
+
+### 3. Backend
 
 ```bash
 cd backend
 ../.venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8002 --reload
 ```
 
-Open:
+### 4. Open in browser
 
-- Kiosk: `http://127.0.0.1:8002/kiosk`
-- Dashboard: `http://127.0.0.1:8002/dashboard`
-- Health check: `http://127.0.0.1:8002/health`
+| URL | Purpose |
+|-----|---------|
+| http://127.0.0.1:8002/kiosk | Customer-facing display |
+| http://127.0.0.1:8002/dashboard | GestureCX Admin Panel |
+| http://127.0.0.1:8002/health | Health check |
 
-## ESP32 Firmware
+## ESP32 firmware
 
-The active USB serial camera firmware lives in `camera_serial_localhost/src/main.cpp` and is built with PlatformIO.
+Firmware lives in `camera_serial_localhost/` (Arduino C++ via PlatformIO, not MicroPython).
 
 ```bash
 cd camera_serial_localhost
@@ -67,8 +72,33 @@ pio run
 pio run --target upload
 ```
 
-The firmware is Arduino C++ for ESP32, not MicroPython.
+## Admin tuning
 
-## Open Source License
+The dashboard **Detection sensitivity** section lets you adjust positive/negative thresholds. Changes apply on the next camera frame and are saved to `backend/detection_settings.json` (gitignored locally).
 
-WaveBack is released under the MIT License. See `LICENSE`.
+## Project layout
+
+```text
+backend/                    FastAPI app, kiosk, admin UI, detection logic
+backend/static/             GestureCX logo (SVG)
+camera_serial_localhost/    ESP32 USB camera firmware + local bridge
+camera_web_ap/              Alternate ESP32 Wi-Fi camera firmware
+firmware/                   Reference ESP32 binary
+docs (*.md)                 Product and implementation notes
+```
+
+## Contributors
+
+See [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
+- Saad Kamal
+- Arjun Lingampalli
+- [Cursor](https://cursor.com) (AI-assisted development)
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+MIT License — see [LICENSE](LICENSE).

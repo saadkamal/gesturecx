@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>WaveBack Touchless Feedback Kiosk</title>
+    <title>GestureCX Touchless Feedback Kiosk</title>
     <style>
       :root {
         --bg: #060807;
@@ -32,6 +32,8 @@
         background: var(--bg);
         color: var(--text);
         font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-kerning: normal;
+        text-rendering: optimizeLegibility;
       }
 
       body {
@@ -53,12 +55,13 @@
         inset: 0;
         display: grid;
         grid-template-rows: auto 1fr auto;
-        gap: clamp(18px, 3vh, 34px);
-        padding: clamp(38px, 5vw, 78px);
+        gap: clamp(14px, 2.4vh, 30px);
+        padding: clamp(34px, 4.4vw, 68px);
         opacity: 0;
         pointer-events: none;
         transform: translateX(32px) scale(0.985);
         transition: opacity 360ms ease, transform 360ms ease;
+        overflow: hidden;
       }
 
       .slide.active {
@@ -86,12 +89,19 @@
         color: var(--text);
       }
 
-      .brand-dot {
-        width: 12px;
-        height: 12px;
-        border-radius: 999px;
-        background: var(--accent);
-        box-shadow: 0 0 28px rgba(120, 242, 168, 0.7);
+      .brand-logo {
+        height: clamp(16px, 1.55vw, 24px);
+        width: auto;
+        display: block;
+      }
+
+      .brand--logo-only .brand-logo {
+        height: clamp(18px, 1.75vw, 28px);
+      }
+
+      .brand-label {
+        font-weight: 760;
+        color: var(--text);
       }
 
       .slide-number {
@@ -112,26 +122,26 @@
 
       h1 {
         max-width: 1120px;
-        font-size: clamp(64px, 8.2vw, 142px);
-        line-height: 0.91;
-        letter-spacing: -0.075em;
+        font-size: clamp(58px, 7.7vw, 132px);
+        line-height: 0.96;
+        letter-spacing: -0.038em;
       }
 
       h2 {
         max-width: 1120px;
-        font-size: clamp(44px, 5.2vw, 86px);
-        line-height: 0.97;
-        letter-spacing: -0.065em;
+        font-size: clamp(38px, 4.8vw, 78px);
+        line-height: 1.04;
+        letter-spacing: -0.03em;
       }
 
       h3 {
-        font-size: clamp(22px, 2vw, 34px);
-        line-height: 1.1;
-        letter-spacing: -0.035em;
+        font-size: clamp(20px, 1.8vw, 30px);
+        line-height: 1.16;
+        letter-spacing: -0.012em;
       }
 
       .eyebrow {
-        margin-bottom: 20px;
+        margin-bottom: 16px;
         color: var(--accent);
         font-size: clamp(14px, 1.2vw, 19px);
         font-weight: 820;
@@ -141,11 +151,11 @@
 
       .lead {
         max-width: 980px;
-        margin-top: 28px;
+        margin-top: 24px;
         color: var(--muted);
-        font-size: clamp(24px, 2.6vw, 44px);
-        line-height: 1.16;
-        letter-spacing: -0.035em;
+        font-size: clamp(22px, 2.35vw, 38px);
+        line-height: 1.24;
+        letter-spacing: -0.012em;
       }
 
       .accent {
@@ -166,7 +176,7 @@
 
       .grid {
         display: grid;
-        gap: clamp(16px, 1.7vw, 26px);
+        gap: clamp(14px, 1.45vw, 22px);
       }
 
       .grid.two {
@@ -183,8 +193,8 @@
 
       .card {
         border: 1px solid var(--line);
-        border-radius: 28px;
-        padding: clamp(22px, 2.2vw, 34px);
+        border-radius: 24px;
+        padding: clamp(18px, 1.75vw, 28px);
         background: var(--panel);
         backdrop-filter: blur(18px);
       }
@@ -197,8 +207,8 @@
       .list li,
       .small {
         color: var(--muted);
-        font-size: clamp(17px, 1.5vw, 24px);
-        line-height: 1.35;
+        font-size: clamp(15px, 1.32vw, 21px);
+        line-height: 1.32;
       }
 
       .card h3 + p {
@@ -206,7 +216,7 @@
       }
 
       .stat {
-        padding: clamp(22px, 2vw, 30px);
+        padding: clamp(18px, 1.7vw, 26px);
         border: 1px solid var(--line);
         border-radius: 26px;
         background: rgba(0, 0, 0, 0.22);
@@ -214,16 +224,16 @@
 
       .stat-value {
         color: var(--accent);
-        font-size: clamp(42px, 5vw, 82px);
-        line-height: 0.94;
+        font-size: clamp(40px, 4.6vw, 74px);
+        line-height: 1;
         font-weight: 900;
-        letter-spacing: -0.07em;
+        letter-spacing: -0.025em;
       }
 
       .stat-label {
         margin-top: 12px;
         color: var(--muted);
-        font-size: clamp(16px, 1.4vw, 22px);
+        font-size: clamp(15px, 1.25vw, 20px);
         line-height: 1.25;
       }
 
@@ -247,10 +257,10 @@
 
       .flow-step {
         position: relative;
-        min-height: 174px;
+        min-height: 160px;
         border: 1px solid var(--line);
         border-radius: 26px;
-        padding: 22px;
+        padding: 20px;
         background: rgba(0, 0, 0, 0.22);
       }
 
@@ -273,8 +283,8 @@
       }
 
       .flow-step h3 {
-        margin-top: 26px;
-        font-size: clamp(18px, 1.75vw, 29px);
+        margin-top: 20px;
+        font-size: clamp(18px, 1.55vw, 26px);
       }
 
       .flow-step p {
@@ -292,25 +302,25 @@
       }
 
       .node {
-        min-height: 260px;
+        min-height: 230px;
         border: 1px solid var(--line);
-        border-radius: 30px;
-        padding: 28px;
+        border-radius: 26px;
+        padding: 24px;
         background: rgba(0, 0, 0, 0.26);
       }
 
       .node-title {
-        font-size: clamp(24px, 2.3vw, 38px);
-        line-height: 1;
+        font-size: clamp(23px, 2.05vw, 34px);
+        line-height: 1.08;
         font-weight: 880;
-        letter-spacing: -0.055em;
+        letter-spacing: -0.018em;
       }
 
       .node ul {
-        margin: 24px 0 0;
+        margin: 20px 0 0;
         padding-left: 1.1em;
         color: var(--muted);
-        font-size: clamp(15px, 1.2vw, 19px);
+        font-size: clamp(14px, 1.1vw, 18px);
         line-height: 1.4;
       }
 
@@ -330,11 +340,11 @@
       }
 
       .library-table > div {
-        padding: clamp(14px, 1.4vw, 22px);
+        padding: clamp(12px, 1.05vw, 18px);
         border-bottom: 1px solid var(--line);
         color: var(--muted);
-        font-size: clamp(14px, 1.15vw, 18px);
-        line-height: 1.3;
+        font-size: clamp(13px, 1vw, 16px);
+        line-height: 1.25;
         background: rgba(0, 0, 0, 0.18);
       }
 
@@ -366,7 +376,7 @@
       .demo-callout {
         display: grid;
         place-items: center;
-        min-height: 440px;
+        min-height: 390px;
         border-radius: 36px;
         border: 1px solid rgba(120, 242, 168, 0.35);
         background:
@@ -376,17 +386,17 @@
       }
 
       .demo-callout .huge {
-        font-size: clamp(76px, 11vw, 180px);
-        line-height: 0.88;
+        font-size: clamp(68px, 10vw, 158px);
+        line-height: 0.98;
         font-weight: 950;
-        letter-spacing: -0.095em;
+        letter-spacing: -0.045em;
       }
 
       .demo-callout p {
         max-width: 740px;
-        margin: 30px auto 0;
+        margin: 24px auto 0;
         color: var(--muted);
-        font-size: clamp(22px, 2.1vw, 34px);
+        font-size: clamp(20px, 1.9vw, 30px);
         line-height: 1.18;
       }
 
@@ -394,7 +404,7 @@
         display: flex;
         flex-wrap: wrap;
         gap: 12px;
-        margin-top: 24px;
+        margin-top: 20px;
       }
 
       .tag {
@@ -412,24 +422,24 @@
       .split {
         display: grid;
         grid-template-columns: 0.95fr 1.05fr;
-        gap: 42px;
+        gap: 34px;
         align-items: center;
       }
 
       .big-number {
         color: var(--accent);
-        font-size: clamp(104px, 12vw, 210px);
-        line-height: 0.86;
+        font-size: clamp(92px, 10.6vw, 184px);
+        line-height: 0.94;
         font-weight: 950;
-        letter-spacing: -0.1em;
+        letter-spacing: -0.04em;
       }
 
       .quote {
         max-width: 1060px;
         color: var(--text);
-        font-size: clamp(32px, 4vw, 70px);
-        line-height: 1.02;
-        letter-spacing: -0.06em;
+        font-size: clamp(30px, 3.55vw, 62px);
+        line-height: 1.09;
+        letter-spacing: -0.025em;
       }
 
       .quote strong {
@@ -460,6 +470,153 @@
       code {
         color: var(--accent-2);
         font-family: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+      }
+
+      @media (max-height: 820px) {
+        .slide {
+          gap: 12px;
+          padding: clamp(28px, 3.4vw, 52px);
+        }
+
+        .topbar,
+        .footer {
+          font-size: clamp(12px, 1vw, 15px);
+        }
+
+        h1 {
+          font-size: clamp(50px, 6.8vw, 104px);
+        }
+
+        h2 {
+          font-size: clamp(32px, 4.05vw, 56px);
+          line-height: 1.02;
+        }
+
+        h3 {
+          font-size: clamp(17px, 1.5vw, 23px);
+        }
+
+        .eyebrow {
+          margin-bottom: 10px;
+          font-size: clamp(11px, 1vw, 14px);
+        }
+
+        .lead {
+          margin-top: 18px;
+          font-size: clamp(18px, 2vw, 28px);
+        }
+
+        .content [style*="margin-top"] {
+          margin-top: 20px !important;
+        }
+
+        .grid {
+          gap: 14px;
+        }
+
+        .card {
+          border-radius: 18px;
+          padding: 15px;
+        }
+
+        .card p,
+        .list li,
+        .small {
+          font-size: clamp(13px, 1.1vw, 16px);
+          line-height: 1.25;
+        }
+
+        .card h3 + p {
+          margin-top: 8px;
+        }
+
+        .stat {
+          padding: 16px;
+        }
+
+        .stat-value {
+          font-size: clamp(34px, 4vw, 56px);
+        }
+
+        .stat-label {
+          font-size: clamp(13px, 1.1vw, 16px);
+        }
+
+        .flow-step {
+          min-height: 132px;
+          padding: 15px;
+        }
+
+        .step-index {
+          font-size: 11px;
+        }
+
+        .flow-step h3 {
+          margin-top: 14px;
+          font-size: clamp(15px, 1.35vw, 20px);
+        }
+
+        .flow-step p {
+          font-size: clamp(12px, 1vw, 14px);
+          line-height: 1.25;
+        }
+
+        .node {
+          min-height: 178px;
+          border-radius: 20px;
+          padding: 18px;
+        }
+
+        .node-title {
+          font-size: clamp(19px, 1.75vw, 25px);
+        }
+
+        .node ul {
+          margin-top: 14px;
+          font-size: clamp(12px, 1vw, 15px);
+          line-height: 1.3;
+        }
+
+        .library-table > div {
+          padding: 8px 10px;
+          font-size: clamp(11px, 0.95vw, 13px);
+          line-height: 1.18;
+        }
+
+        .library-table .head {
+          font-size: clamp(10px, 0.85vw, 12px);
+        }
+
+        .demo-callout {
+          min-height: 310px;
+          border-radius: 24px;
+        }
+
+        .demo-callout .huge {
+          font-size: clamp(58px, 8.2vw, 110px);
+        }
+
+        .demo-callout p {
+          margin-top: 18px;
+          font-size: clamp(17px, 1.55vw, 23px);
+        }
+
+        .tag-row {
+          margin-top: 16px;
+        }
+
+        .tag {
+          padding: 7px 11px;
+          font-size: 12px;
+        }
+
+        .big-number {
+          font-size: clamp(74px, 8.5vw, 124px);
+        }
+
+        .quote {
+          font-size: clamp(25px, 3vw, 44px);
+        }
       }
 
       @media (max-width: 980px) {
@@ -542,11 +699,13 @@
     <main class="deck" aria-live="polite">
       <section class="slide active">
         <header class="topbar">
-          <div class="brand"><span class="brand-dot"></span> WaveBack</div>
-          <div>Touchless Retail Feedback Kiosk</div>
+          <div class="brand brand--logo-only">
+            <img class="brand-logo" src="backend/static/GestureCX-logo.svg" alt="GestureCX">
+          </div>
+          <div>Cursor Melbourne Hardware Hack · May 24 2026</div>
         </header>
         <div class="content">
-          <div class="eyebrow">Hackathon project presentation</div>
+          <div class="eyebrow">Cursor Melbourne Hardware Hack · May 24 2026</div>
           <h1>Feedback without the friction.</h1>
           <p class="lead">A camera-based kiosk that reads smiles and gestures, logs anonymous customer sentiment, and recovers negative experiences instantly with a coupon.</p>
           <div class="tag-row">
@@ -557,14 +716,14 @@
           </div>
         </div>
         <footer class="footer">
-          <span>Saad</span>
+          <span>Team: Saad Kamal & Arjun Lingampalli</span>
           <span class="keyboard-hint">Use arrow keys to present</span>
         </footer>
       </section>
 
       <section class="slide">
         <header class="topbar">
-          <div class="brand"><span class="brand-dot"></span> The Problem</div>
+          <div class="brand"><img class="brand-logo" src="backend/static/GestureCX-logo.svg" alt="GestureCX"><span class="brand-label">The Problem</span></div>
           <div class="slide-number"></div>
         </header>
         <div class="content split">
@@ -595,11 +754,11 @@
 
       <section class="slide">
         <header class="topbar">
-          <div class="brand"><span class="brand-dot"></span> The Solution</div>
+          <div class="brand"><img class="brand-logo" src="backend/static/GestureCX-logo.svg" alt="GestureCX"><span class="brand-label">The Solution</span></div>
           <div class="slide-number"></div>
         </header>
         <div class="content">
-          <div class="eyebrow">WaveBack</div>
+          <div class="eyebrow">GestureCX</div>
           <h2>A contactless kiosk that turns a smile or gesture into structured feedback.</h2>
           <div class="flow" style="margin-top: 46px;">
             <div class="flow-step">
@@ -637,7 +796,7 @@
 
       <section class="slide">
         <header class="topbar">
-          <div class="brand"><span class="brand-dot"></span> Why This Matters</div>
+          <div class="brand"><img class="brand-logo" src="backend/static/GestureCX-logo.svg" alt="GestureCX"><span class="brand-label">Why This Matters</span></div>
           <div class="slide-number"></div>
         </header>
         <div class="content">
@@ -675,7 +834,7 @@
 
       <section class="slide">
         <header class="topbar">
-          <div class="brand"><span class="brand-dot"></span> Demo Time</div>
+          <div class="brand"><img class="brand-logo" src="backend/static/GestureCX-logo.svg" alt="GestureCX"><span class="brand-label">Demo Time</span></div>
           <div class="slide-number"></div>
         </header>
         <div class="content demo-panel">
@@ -708,7 +867,7 @@
 
       <section class="slide">
         <header class="topbar">
-          <div class="brand"><span class="brand-dot"></span> Architecture</div>
+          <div class="brand"><img class="brand-logo" src="backend/static/GestureCX-logo.svg" alt="GestureCX"><span class="brand-label">Architecture</span></div>
           <div class="slide-number"></div>
         </header>
         <div class="content">
@@ -754,7 +913,7 @@
 
       <section class="slide">
         <header class="topbar">
-          <div class="brand"><span class="brand-dot"></span> Hardware + Software</div>
+          <div class="brand"><img class="brand-logo" src="backend/static/GestureCX-logo.svg" alt="GestureCX"><span class="brand-label">Hardware + Software</span></div>
           <div class="slide-number"></div>
         </header>
         <div class="content grid two">
@@ -803,7 +962,7 @@
 
       <section class="slide">
         <header class="topbar">
-          <div class="brand"><span class="brand-dot"></span> Software Libraries</div>
+          <div class="brand"><img class="brand-logo" src="backend/static/GestureCX-logo.svg" alt="GestureCX"><span class="brand-label">Software Libraries</span></div>
           <div class="slide-number"></div>
         </header>
         <div class="content">
@@ -850,7 +1009,7 @@
 
       <section class="slide">
         <header class="topbar">
-          <div class="brand"><span class="brand-dot"></span> Detection Logic</div>
+          <div class="brand"><img class="brand-logo" src="backend/static/GestureCX-logo.svg" alt="GestureCX"><span class="brand-label">Detection Logic</span></div>
           <div class="slide-number"></div>
         </header>
         <div class="content">
@@ -897,7 +1056,7 @@
 
       <section class="slide">
         <header class="topbar">
-          <div class="brand"><span class="brand-dot"></span> Privacy + Product Choices</div>
+          <div class="brand"><img class="brand-logo" src="backend/static/GestureCX-logo.svg" alt="GestureCX"><span class="brand-label">Privacy + Product Choices</span></div>
           <div class="slide-number"></div>
         </header>
         <div class="content split">
@@ -927,31 +1086,31 @@
 
       <section class="slide">
         <header class="topbar">
-          <div class="brand"><span class="brand-dot"></span> Cursor Learnings</div>
+          <div class="brand"><img class="brand-logo" src="backend/static/GestureCX-logo.svg" alt="GestureCX"><span class="brand-label">Cursor Learnings</span></div>
           <div class="slide-number"></div>
         </header>
         <div class="content">
           <h2>Useful Cursor lessons from this project.</h2>
           <div class="grid two" style="margin-top: 42px;">
             <div class="card strong">
-              <h3>1. Keep the project memory outside the chat</h3>
-              <p>The implementation plan became the source of truth when the architecture changed from cloud/WiFi to local USB. That made it easy to resume without losing decisions.</p>
+              <h3>1. Use <code>/summarize</code> to reset long sessions</h3>
+              <p>I ran <code>/summarize</code> multiple times during the build. After long debugging loops on ESP32, MediaPipe, and the backend, it compressed the chat into a clean handoff so I could start a fresh session without losing architecture decisions or demo context.</p>
             </div>
             <div class="card">
-              <h3>2. Ask Cursor to inspect before editing</h3>
-              <p>The best outputs came when Cursor read the current backend, docs, and hardware state first, then matched the deck to the actual implementation.</p>
+              <h3>2. Pair <code>/summarize</code> with project docs</h3>
+              <p>Summaries worked best alongside written plans like the implementation checklist. When the architecture shifted from cloud/WiFi to local USB, <code>/summarize</code> plus docs made it easy to resume without losing decisions.</p>
             </div>
             <div class="card">
-              <h3>3. Use debug surfaces to escape ML guesswork</h3>
-              <p>False positives became solvable after adding annotated camera output, scores, confidence, and reasons. Cursor helped expose the hidden state.</p>
+              <h3>3. Plan first with <code>USB-Gesture-Kiosk-Implementation-Plan.md</code></h3>
+              <p>Before building, we wrote a detailed implementation plan and phase checklist. Cursor followed that file step by step, which kept scope clear and made it easy to resume after architecture changes.</p>
             </div>
             <div class="card">
               <h3>4. Preserve demo reliability</h3>
               <p>When hardware and live detection were uncertain, keeping fake endpoints, cooldowns, and a USB local path protected the demo without changing the story.</p>
             </div>
             <div class="card">
-              <h3>5. Iterate UI in complete vertical slices</h3>
-              <p>Building camera, detection, event logging, kiosk response, dashboard, and coupon as one loop made the product feel real early.</p>
+              <h3>5. Use <code>@</code> to reference specific files</h3>
+              <p>I used <code>@</code> throughout the build to point Cursor at exact files — backend routes, camera logic, kiosk UI, and dashboard configs. That kept each task grounded in the right code instead of broad guesses.</p>
             </div>
             <div class="card">
               <h3>6. Give Cursor constraints, not just tasks</h3>
@@ -961,17 +1120,17 @@
         </div>
         <footer class="footer">
           <span>Takeaway</span>
-          <span>Cursor is strongest when it has context, constraints, and a working feedback loop.</span>
+          <span><code>/summarize</code> turned long chats into reusable context for the next session.</span>
         </footer>
       </section>
 
       <section class="slide">
         <header class="topbar">
-          <div class="brand"><span class="brand-dot"></span> Closing</div>
+          <div class="brand"><img class="brand-logo" src="backend/static/GestureCX-logo.svg" alt="GestureCX"><span class="brand-label">Closing</span></div>
           <div class="slide-number"></div>
         </header>
         <div class="content">
-          <div class="eyebrow">WaveBack</div>
+          <div class="eyebrow">GestureCX</div>
           <h1>Touchless feedback, instant recovery.</h1>
           <p class="lead">A low-friction retail kiosk that turns natural human signals into actionable customer experience data, while giving unhappy customers a reason to return.</p>
           <div class="grid three" style="margin-top: 46px;">
