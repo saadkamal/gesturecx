@@ -89,11 +89,7 @@ docs (*.md)                 Product and implementation notes
 
 ## Contributors
 
-See [CONTRIBUTORS.md](CONTRIBUTORS.md).
-
-- Saad Kamal
-- Arjun Lingampalli
-- [Cursor](https://cursor.com) (AI-assisted development)
+Saad Kamal, Arjun Lingampalli, and Cursor — see [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 ## Contributing
 
