@@ -1,0 +1,1055 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WaveBack Touchless Feedback Kiosk</title>
+    <style>
+      :root {
+        --bg: #060807;
+        --bg-soft: #0e1512;
+        --panel: rgba(255, 255, 255, 0.075);
+        --panel-strong: rgba(255, 255, 255, 0.13);
+        --line: rgba(255, 255, 255, 0.16);
+        --text: #fff8ed;
+        --muted: rgba(255, 248, 237, 0.68);
+        --accent: #78f2a8;
+        --accent-2: #ffd166;
+        --danger: #ff7b72;
+        --blue: #82cfff;
+        --slide-w: 16;
+        --slide-h: 9;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      body {
+        overflow: hidden;
+      }
+
+      .deck {
+        width: 100vw;
+        height: 100vh;
+        position: relative;
+        background:
+          radial-gradient(circle at 15% 10%, rgba(120, 242, 168, 0.18), transparent 28%),
+          radial-gradient(circle at 88% 8%, rgba(255, 209, 102, 0.13), transparent 26%),
+          linear-gradient(135deg, #060807 0%, #0c1210 45%, #141009 100%);
+      }
+
+      .slide {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        gap: clamp(18px, 3vh, 34px);
+        padding: clamp(38px, 5vw, 78px);
+        opacity: 0;
+        pointer-events: none;
+        transform: translateX(32px) scale(0.985);
+        transition: opacity 360ms ease, transform 360ms ease;
+      }
+
+      .slide.active {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateX(0) scale(1);
+      }
+
+      .topbar,
+      .footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        color: var(--muted);
+        font-size: clamp(13px, 1.1vw, 18px);
+        letter-spacing: 0.03em;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        font-weight: 760;
+        color: var(--text);
+      }
+
+      .brand-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 999px;
+        background: var(--accent);
+        box-shadow: 0 0 28px rgba(120, 242, 168, 0.7);
+      }
+
+      .slide-number {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .content {
+        min-height: 0;
+        align-self: center;
+      }
+
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+
+      h1 {
+        max-width: 1120px;
+        font-size: clamp(64px, 8.2vw, 142px);
+        line-height: 0.91;
+        letter-spacing: -0.075em;
+      }
+
+      h2 {
+        max-width: 1120px;
+        font-size: clamp(44px, 5.2vw, 86px);
+        line-height: 0.97;
+        letter-spacing: -0.065em;
+      }
+
+      h3 {
+        font-size: clamp(22px, 2vw, 34px);
+        line-height: 1.1;
+        letter-spacing: -0.035em;
+      }
+
+      .eyebrow {
+        margin-bottom: 20px;
+        color: var(--accent);
+        font-size: clamp(14px, 1.2vw, 19px);
+        font-weight: 820;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .lead {
+        max-width: 980px;
+        margin-top: 28px;
+        color: var(--muted);
+        font-size: clamp(24px, 2.6vw, 44px);
+        line-height: 1.16;
+        letter-spacing: -0.035em;
+      }
+
+      .accent {
+        color: var(--accent);
+      }
+
+      .accent-2 {
+        color: var(--accent-2);
+      }
+
+      .danger {
+        color: var(--danger);
+      }
+
+      .blue {
+        color: var(--blue);
+      }
+
+      .grid {
+        display: grid;
+        gap: clamp(16px, 1.7vw, 26px);
+      }
+
+      .grid.two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .grid.three {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .grid.four {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 28px;
+        padding: clamp(22px, 2.2vw, 34px);
+        background: var(--panel);
+        backdrop-filter: blur(18px);
+      }
+
+      .card.strong {
+        background: var(--panel-strong);
+      }
+
+      .card p,
+      .list li,
+      .small {
+        color: var(--muted);
+        font-size: clamp(17px, 1.5vw, 24px);
+        line-height: 1.35;
+      }
+
+      .card h3 + p {
+        margin-top: 12px;
+      }
+
+      .stat {
+        padding: clamp(22px, 2vw, 30px);
+        border: 1px solid var(--line);
+        border-radius: 26px;
+        background: rgba(0, 0, 0, 0.22);
+      }
+
+      .stat-value {
+        color: var(--accent);
+        font-size: clamp(42px, 5vw, 82px);
+        line-height: 0.94;
+        font-weight: 900;
+        letter-spacing: -0.07em;
+      }
+
+      .stat-label {
+        margin-top: 12px;
+        color: var(--muted);
+        font-size: clamp(16px, 1.4vw, 22px);
+        line-height: 1.25;
+      }
+
+      .list {
+        display: grid;
+        gap: 14px;
+        margin: 0;
+        padding-left: 1.1em;
+      }
+
+      .list li::marker {
+        color: var(--accent);
+      }
+
+      .flow {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 14px;
+        align-items: stretch;
+      }
+
+      .flow-step {
+        position: relative;
+        min-height: 174px;
+        border: 1px solid var(--line);
+        border-radius: 26px;
+        padding: 22px;
+        background: rgba(0, 0, 0, 0.22);
+      }
+
+      .flow-step:not(:last-child)::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: -12px;
+        width: 20px;
+        height: 1px;
+        background: var(--accent);
+      }
+
+      .step-index {
+        color: var(--accent);
+        font-size: 14px;
+        font-weight: 900;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+
+      .flow-step h3 {
+        margin-top: 26px;
+        font-size: clamp(18px, 1.75vw, 29px);
+      }
+
+      .flow-step p {
+        margin-top: 10px;
+        color: var(--muted);
+        font-size: clamp(14px, 1.15vw, 18px);
+        line-height: 1.35;
+      }
+
+      .architecture {
+        display: grid;
+        grid-template-columns: 1.05fr 0.5fr 1.05fr 0.5fr 1.05fr;
+        gap: 16px;
+        align-items: center;
+      }
+
+      .node {
+        min-height: 260px;
+        border: 1px solid var(--line);
+        border-radius: 30px;
+        padding: 28px;
+        background: rgba(0, 0, 0, 0.26);
+      }
+
+      .node-title {
+        font-size: clamp(24px, 2.3vw, 38px);
+        line-height: 1;
+        font-weight: 880;
+        letter-spacing: -0.055em;
+      }
+
+      .node ul {
+        margin: 24px 0 0;
+        padding-left: 1.1em;
+        color: var(--muted);
+        font-size: clamp(15px, 1.2vw, 19px);
+        line-height: 1.4;
+      }
+
+      .arrow {
+        color: var(--accent);
+        text-align: center;
+        font-size: clamp(28px, 3.5vw, 56px);
+        font-weight: 900;
+      }
+
+      .library-table {
+        display: grid;
+        grid-template-columns: 1fr 1.25fr 1.1fr;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 28px;
+      }
+
+      .library-table > div {
+        padding: clamp(14px, 1.4vw, 22px);
+        border-bottom: 1px solid var(--line);
+        color: var(--muted);
+        font-size: clamp(14px, 1.15vw, 18px);
+        line-height: 1.3;
+        background: rgba(0, 0, 0, 0.18);
+      }
+
+      .library-table > div:nth-child(3n + 1) {
+        color: var(--text);
+        font-weight: 800;
+      }
+
+      .library-table .head {
+        color: var(--accent);
+        font-size: clamp(12px, 1vw, 15px);
+        font-weight: 900;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        background: rgba(120, 242, 168, 0.08);
+      }
+
+      .library-table > div:nth-last-child(-n + 3) {
+        border-bottom: 0;
+      }
+
+      .demo-panel {
+        display: grid;
+        grid-template-columns: 1.1fr 0.9fr;
+        gap: 28px;
+        align-items: stretch;
+      }
+
+      .demo-callout {
+        display: grid;
+        place-items: center;
+        min-height: 440px;
+        border-radius: 36px;
+        border: 1px solid rgba(120, 242, 168, 0.35);
+        background:
+          radial-gradient(circle at 50% 40%, rgba(120, 242, 168, 0.16), transparent 34%),
+          rgba(0, 0, 0, 0.28);
+        text-align: center;
+      }
+
+      .demo-callout .huge {
+        font-size: clamp(76px, 11vw, 180px);
+        line-height: 0.88;
+        font-weight: 950;
+        letter-spacing: -0.095em;
+      }
+
+      .demo-callout p {
+        max-width: 740px;
+        margin: 30px auto 0;
+        color: var(--muted);
+        font-size: clamp(22px, 2.1vw, 34px);
+        line-height: 1.18;
+      }
+
+      .tag-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 24px;
+      }
+
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 9px 14px;
+        background: rgba(0, 0, 0, 0.22);
+        color: var(--muted);
+        font-size: clamp(13px, 1.05vw, 17px);
+        font-weight: 700;
+      }
+
+      .split {
+        display: grid;
+        grid-template-columns: 0.95fr 1.05fr;
+        gap: 42px;
+        align-items: center;
+      }
+
+      .big-number {
+        color: var(--accent);
+        font-size: clamp(104px, 12vw, 210px);
+        line-height: 0.86;
+        font-weight: 950;
+        letter-spacing: -0.1em;
+      }
+
+      .quote {
+        max-width: 1060px;
+        color: var(--text);
+        font-size: clamp(32px, 4vw, 70px);
+        line-height: 1.02;
+        letter-spacing: -0.06em;
+      }
+
+      .quote strong {
+        color: var(--accent);
+      }
+
+      .progress {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 4px;
+        background: rgba(255, 255, 255, 0.1);
+      }
+
+      .progress span {
+        display: block;
+        height: 100%;
+        width: 0%;
+        background: linear-gradient(90deg, var(--accent), var(--accent-2));
+        transition: width 240ms ease;
+      }
+
+      .keyboard-hint {
+        color: var(--muted);
+      }
+
+      code {
+        color: var(--accent-2);
+        font-family: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+      }
+
+      @media (max-width: 980px) {
+        body {
+          overflow: auto;
+        }
+
+        .deck {
+          height: auto;
+          min-height: 100vh;
+        }
+
+        .slide {
+          position: relative;
+          min-height: 100vh;
+          display: none;
+        }
+
+        .slide.active {
+          display: grid;
+        }
+
+        .grid.two,
+        .grid.three,
+        .grid.four,
+        .flow,
+        .architecture,
+        .demo-panel,
+        .split {
+          grid-template-columns: 1fr;
+        }
+
+        .arrow,
+        .flow-step:not(:last-child)::after {
+          display: none;
+        }
+
+        .library-table {
+          grid-template-columns: 1fr;
+        }
+
+        .library-table .head {
+          display: none;
+        }
+      }
+
+      @media print {
+        @page {
+          size: 16in 9in;
+          margin: 0;
+        }
+
+        body {
+          overflow: visible;
+          background: #060807;
+        }
+
+        .deck {
+          height: auto;
+          background: #060807;
+        }
+
+        .slide {
+          position: relative;
+          width: 16in;
+          height: 9in;
+          page-break-after: always;
+          opacity: 1;
+          transform: none;
+          pointer-events: auto;
+        }
+
+        .progress {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="deck" aria-live="polite">
+      <section class="slide active">
+        <header class="topbar">
+          <div class="brand"><span class="brand-dot"></span> WaveBack</div>
+          <div>Touchless Retail Feedback Kiosk</div>
+        </header>
+        <div class="content">
+          <div class="eyebrow">Hackathon project presentation</div>
+          <h1>Feedback without the friction.</h1>
+          <p class="lead">A camera-based kiosk that reads smiles and gestures, logs anonymous customer sentiment, and recovers negative experiences instantly with a coupon.</p>
+          <div class="tag-row">
+            <span class="tag">No touchscreen</span>
+            <span class="tag">No app download</span>
+            <span class="tag">No raw image storage</span>
+            <span class="tag">Live demo ready</span>
+          </div>
+        </div>
+        <footer class="footer">
+          <span>Saad</span>
+          <span class="keyboard-hint">Use arrow keys to present</span>
+        </footer>
+      </section>
+
+      <section class="slide">
+        <header class="topbar">
+          <div class="brand"><span class="brand-dot"></span> The Problem</div>
+          <div class="slide-number"></div>
+        </header>
+        <div class="content split">
+          <div>
+            <div class="big-number">low</div>
+            <h2>Feedback adoption is broken in physical retail.</h2>
+          </div>
+          <div class="grid">
+            <div class="card strong">
+              <h3>Customer experience matters</h3>
+              <p>Retail teams need real-time feedback to fix service issues, improve store operations, and understand customer sentiment.</p>
+            </div>
+            <div class="card">
+              <h3>Existing kiosks create friction</h3>
+              <p>Touchscreens are slow, public surfaces feel unhygienic after COVID-19, QR codes require phone effort, and paper forms are ignored.</p>
+            </div>
+            <div class="card">
+              <h3>The moment disappears fast</h3>
+              <p>Feedback is most useful at the end of the experience, but customers are already leaving. If it takes more than a second, most people skip it.</p>
+            </div>
+          </div>
+        </div>
+        <footer class="footer">
+          <span>Insight</span>
+          <span>People will gesture faster than they will tap.</span>
+        </footer>
+      </section>
+
+      <section class="slide">
+        <header class="topbar">
+          <div class="brand"><span class="brand-dot"></span> The Solution</div>
+          <div class="slide-number"></div>
+        </header>
+        <div class="content">
+          <div class="eyebrow">WaveBack</div>
+          <h2>A contactless kiosk that turns a smile or gesture into structured feedback.</h2>
+          <div class="flow" style="margin-top: 46px;">
+            <div class="flow-step">
+              <div class="step-index">Step 01</div>
+              <h3>Customer approaches</h3>
+              <p>The kiosk is placed near checkout or exit, where feedback is fresh.</p>
+            </div>
+            <div class="flow-step">
+              <div class="step-index">Step 02</div>
+              <h3>Camera watches</h3>
+              <p>The ESP32 camera provides live frames to the local backend.</p>
+            </div>
+            <div class="flow-step">
+              <div class="step-index">Step 03</div>
+              <h3>Gesture detected</h3>
+              <p>Thumbs up, thumbs down, smile, or negative face is classified.</p>
+            </div>
+            <div class="flow-step">
+              <div class="step-index">Step 04</div>
+              <h3>Feedback logged</h3>
+              <p>Only anonymous rating data is stored. Raw frames are not stored.</p>
+            </div>
+            <div class="flow-step">
+              <div class="step-index">Step 05</div>
+              <h3>Kiosk responds</h3>
+              <p>Positive gets a thank-you. Negative gets recovery with a coupon.</p>
+            </div>
+          </div>
+        </div>
+        <footer class="footer">
+          <span>Core experience</span>
+          <span>2 to 3 seconds, no touch, no instructions.</span>
+        </footer>
+      </section>
+
+      <section class="slide">
+        <header class="topbar">
+          <div class="brand"><span class="brand-dot"></span> Why This Matters</div>
+          <div class="slide-number"></div>
+        </header>
+        <div class="content">
+          <h2>It does more than collect feedback. It closes the loop.</h2>
+          <div class="grid three" style="margin-top: 46px;">
+            <div class="stat">
+              <div class="stat-value">0</div>
+              <div class="stat-label">Touches required from the customer.</div>
+            </div>
+            <div class="stat">
+              <div class="stat-value">1s</div>
+              <div class="stat-label">Target recognition moment for a natural walk-up interaction.</div>
+            </div>
+            <div class="stat">
+              <div class="stat-value">$10</div>
+              <div class="stat-label">Example instant recovery coupon for negative experiences.</div>
+            </div>
+          </div>
+          <div class="grid two" style="margin-top: 28px;">
+            <div class="card">
+              <h3><span class="accent">Positive feedback</span></h3>
+              <p>The kiosk thanks the customer and the live dashboard updates, giving the business immediate sentiment visibility.</p>
+            </div>
+            <div class="card">
+              <h3><span class="danger">Negative feedback</span></h3>
+              <p>The kiosk apologizes, displays a QR coupon, and gives the customer a reason to come back before the bad experience hardens.</p>
+            </div>
+          </div>
+        </div>
+        <footer class="footer">
+          <span>Retail value</span>
+          <span>Feedback collection plus service recovery.</span>
+        </footer>
+      </section>
+
+      <section class="slide">
+        <header class="topbar">
+          <div class="brand"><span class="brand-dot"></span> Demo Time</div>
+          <div class="slide-number"></div>
+        </header>
+        <div class="content demo-panel">
+          <div class="demo-callout">
+            <div>
+              <div class="huge">Demo<br>Time</div>
+              <p>Show the kiosk, perform a positive gesture, perform a negative gesture, then show the dashboard counts changing live.</p>
+            </div>
+          </div>
+          <div class="grid">
+            <div class="card strong">
+              <h3>Open first</h3>
+              <p><code>http://127.0.0.1:8002/kiosk</code><br>Kiosk UI with live annotated camera and customer-facing response.</p>
+            </div>
+            <div class="card">
+              <h3>Show next</h3>
+              <p><code>http://127.0.0.1:8002/dashboard</code><br>Live stats, recent events, confidence, and camera detection status.</p>
+            </div>
+            <div class="card">
+              <h3>Talk track</h3>
+              <p>"The customer never touches a public surface. The camera detects the signal, the backend logs the anonymous event, and negative feedback triggers an immediate offer."</p>
+            </div>
+          </div>
+        </div>
+        <footer class="footer">
+          <span>Pause presentation here</span>
+          <span>Come back after the live demo.</span>
+        </footer>
+      </section>
+
+      <section class="slide">
+        <header class="topbar">
+          <div class="brand"><span class="brand-dot"></span> Architecture</div>
+          <div class="slide-number"></div>
+        </header>
+        <div class="content">
+          <div class="eyebrow">Current build: local USB demo architecture</div>
+          <h2>The ESP32 is the camera source. The laptop is the brain and presentation layer.</h2>
+          <div class="architecture" style="margin-top: 42px;">
+            <div class="node">
+              <div class="node-title">ESP32-WROVER</div>
+              <ul>
+                <li>Onboard camera</li>
+                <li>QVGA 320x240 JPEG frames</li>
+                <li>USB serial at 460800 baud</li>
+                <li>Physical kiosk camera source</li>
+              </ul>
+            </div>
+            <div class="arrow">-></div>
+            <div class="node">
+              <div class="node-title">Local bridge</div>
+              <ul>
+                <li><code>local_camera_server.py</code></li>
+                <li>Reads serial frames</li>
+                <li>Serves <code>/jpg</code> and stream</li>
+                <li>Runs on port 8001</li>
+              </ul>
+            </div>
+            <div class="arrow">-></div>
+            <div class="node">
+              <div class="node-title">FastAPI backend</div>
+              <ul>
+                <li>MediaPipe detection</li>
+                <li>Event logging and cooldown</li>
+                <li>Kiosk UI and dashboard</li>
+                <li>Runs on port 8002</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <footer class="footer">
+          <span>Design decision</span>
+          <span>Cloud/WiFi remains the production path; USB made the demo reliable.</span>
+        </footer>
+      </section>
+
+      <section class="slide">
+        <header class="topbar">
+          <div class="brand"><span class="brand-dot"></span> Hardware + Software</div>
+          <div class="slide-number"></div>
+        </header>
+        <div class="content grid two">
+          <div>
+            <div class="eyebrow">Hardware</div>
+            <h2>Small, cheap, physical kiosk parts.</h2>
+            <div class="grid" style="margin-top: 34px;">
+              <div class="card">
+                <h3>ESP32-WROVER board</h3>
+                <p>FreeNove kit board with onboard camera. Used as the real-world sensing device.</p>
+              </div>
+              <div class="card">
+                <h3>USB serial connection</h3>
+                <p>Transfers frames to the laptop for the local demo. Current device path: <code>/dev/cu.usbserial-11230</code>.</p>
+              </div>
+              <div class="card">
+                <h3>Display-ready kiosk</h3>
+                <p>The browser kiosk UI acts as the polished customer-facing screen for the hackathon demo.</p>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="eyebrow">Software</div>
+            <h2>One local backend powers detection, UI, and analytics.</h2>
+            <div class="grid" style="margin-top: 34px;">
+              <div class="card">
+                <h3>Camera bridge</h3>
+                <p>Python serial-to-HTTP bridge exposes the ESP32 camera as a local JPEG endpoint.</p>
+              </div>
+              <div class="card">
+                <h3>Detection API</h3>
+                <p>FastAPI endpoint pulls camera frames, runs hand/face detection, maps gestures to ratings, and logs events.</p>
+              </div>
+              <div class="card">
+                <h3>Kiosk + dashboard</h3>
+                <p>Self-contained HTML pages show the customer experience and live operational stats.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <footer class="footer">
+          <span>Current camera settings</span>
+          <span>320x240 QVGA, JPEG quality 14, 460800 baud.</span>
+        </footer>
+      </section>
+
+      <section class="slide">
+        <header class="topbar">
+          <div class="brand"><span class="brand-dot"></span> Software Libraries</div>
+          <div class="slide-number"></div>
+        </header>
+        <div class="content">
+          <h2>Libraries are chosen for speed, reliability, and demo clarity.</h2>
+          <div class="library-table" style="margin-top: 38px;">
+            <div class="head">Library / Tool</div>
+            <div class="head">Used For</div>
+            <div class="head">Why It Matters</div>
+
+            <div>FastAPI</div>
+            <div>Backend endpoints: <code>/detect-real</code>, <code>/stats</code>, <code>/kiosk</code>, <code>/dashboard</code>.</div>
+            <div>Fast to build, typed responses, easy local API for the demo.</div>
+
+            <div>MediaPipe Hands</div>
+            <div>Hand landmark detection and thumbs up/down classification.</div>
+            <div>Gives robust hand structure without training a model from scratch.</div>
+
+            <div>MediaPipe Face Mesh</div>
+            <div>Smile and negative-face heuristics using mouth and brow landmarks.</div>
+            <div>Lets the kiosk understand expression, not just hand gestures.</div>
+
+            <div>OpenCV + NumPy</div>
+            <div>JPEG decode, frame resize, blur, color conversion, annotation overlay.</div>
+            <div>The image-processing glue between camera bytes and ML landmarks.</div>
+
+            <div>Pydantic</div>
+            <div>Typed response models for detections, events, frame info, and debug data.</div>
+            <div>Keeps the API contract clean and presentation-ready.</div>
+
+            <div>qrcode</div>
+            <div>Generates the SVG coupon QR for negative feedback recovery.</div>
+            <div>Makes service recovery immediate and visible in the demo.</div>
+
+            <div>PlatformIO / Arduino ESP32</div>
+            <div>Firmware workflow for the ESP32 camera source.</div>
+            <div>Practical embedded tooling for the hardware half of the kiosk.</div>
+          </div>
+        </div>
+        <footer class="footer">
+          <span>Important design boundary</span>
+          <span>Images are processed live; stored data is anonymous feedback events.</span>
+        </footer>
+      </section>
+
+      <section class="slide">
+        <header class="topbar">
+          <div class="brand"><span class="brand-dot"></span> Detection Logic</div>
+          <div class="slide-number"></div>
+        </header>
+        <div class="content">
+          <div class="eyebrow">How feedback becomes data</div>
+          <h2>Frames become landmarks. Landmarks become ratings. Ratings become actions.</h2>
+          <div class="grid four" style="margin-top: 46px;">
+            <div class="card">
+              <h3>Thumbs up</h3>
+              <p>Thumb position, folded fingers, and vertical orientation produce a positive rating.</p>
+            </div>
+            <div class="card">
+              <h3>Smile</h3>
+              <p>Mouth width, face width ratio, and corner lift produce a positive rating.</p>
+            </div>
+            <div class="card">
+              <h3>Thumbs down</h3>
+              <p>Thumb direction and relative finger positions produce a negative rating.</p>
+            </div>
+            <div class="card">
+              <h3>Negative face</h3>
+              <p>Downturned mouth, brow tension, and compact mouth shape produce a negative rating.</p>
+            </div>
+          </div>
+          <div class="grid three" style="margin-top: 28px;">
+            <div class="card strong">
+              <h3>Cooldown</h3>
+              <p>Prevents one person holding a gesture from being counted repeatedly.</p>
+            </div>
+            <div class="card strong">
+              <h3>Debug overlay</h3>
+              <p>Annotated stream shows hand/face landmarks and scores for fast tuning.</p>
+            </div>
+            <div class="card strong">
+              <h3>Fallback path</h3>
+              <p>Fake detector endpoints remain available if live camera conditions are rough.</p>
+            </div>
+          </div>
+        </div>
+        <footer class="footer">
+          <span>Gesture mapping</span>
+          <span>thumbs_up + smile = positive; thumbs_down + negative_face = negative.</span>
+        </footer>
+      </section>
+
+      <section class="slide">
+        <header class="topbar">
+          <div class="brand"><span class="brand-dot"></span> Privacy + Product Choices</div>
+          <div class="slide-number"></div>
+        </header>
+        <div class="content split">
+          <div>
+            <div class="quote">The product works because it is <strong>fast</strong>, <strong>anonymous</strong>, and <strong>recoverable</strong>.</div>
+          </div>
+          <div class="grid">
+            <div class="card strong">
+              <h3>Privacy stance</h3>
+              <p>Raw images are used for live detection and not stored. The backend records only anonymous event fields: rating, gesture, confidence, timestamp.</p>
+            </div>
+            <div class="card">
+              <h3>Human experience</h3>
+              <p>The UI says "Express your Experience," shows a live camera preview, and gives instant confirmation instead of asking for a long survey.</p>
+            </div>
+            <div class="card">
+              <h3>Business outcome</h3>
+              <p>Stores get sentiment counts immediately, and unhappy customers get a coupon before they leave.</p>
+            </div>
+          </div>
+        </div>
+        <footer class="footer">
+          <span>Core principle</span>
+          <span>Capture the signal, not the customer.</span>
+        </footer>
+      </section>
+
+      <section class="slide">
+        <header class="topbar">
+          <div class="brand"><span class="brand-dot"></span> Cursor Learnings</div>
+          <div class="slide-number"></div>
+        </header>
+        <div class="content">
+          <h2>Useful Cursor lessons from this project.</h2>
+          <div class="grid two" style="margin-top: 42px;">
+            <div class="card strong">
+              <h3>1. Keep the project memory outside the chat</h3>
+              <p>The implementation plan became the source of truth when the architecture changed from cloud/WiFi to local USB. That made it easy to resume without losing decisions.</p>
+            </div>
+            <div class="card">
+              <h3>2. Ask Cursor to inspect before editing</h3>
+              <p>The best outputs came when Cursor read the current backend, docs, and hardware state first, then matched the deck to the actual implementation.</p>
+            </div>
+            <div class="card">
+              <h3>3. Use debug surfaces to escape ML guesswork</h3>
+              <p>False positives became solvable after adding annotated camera output, scores, confidence, and reasons. Cursor helped expose the hidden state.</p>
+            </div>
+            <div class="card">
+              <h3>4. Preserve demo reliability</h3>
+              <p>When hardware and live detection were uncertain, keeping fake endpoints, cooldowns, and a USB local path protected the demo without changing the story.</p>
+            </div>
+            <div class="card">
+              <h3>5. Iterate UI in complete vertical slices</h3>
+              <p>Building camera, detection, event logging, kiosk response, dashboard, and coupon as one loop made the product feel real early.</p>
+            </div>
+            <div class="card">
+              <h3>6. Give Cursor constraints, not just tasks</h3>
+              <p>Clear constraints like "no raw image storage," "demo-friendly," "touchless," and "negative feedback gets a coupon" produced much stronger implementation choices.</p>
+            </div>
+          </div>
+        </div>
+        <footer class="footer">
+          <span>Takeaway</span>
+          <span>Cursor is strongest when it has context, constraints, and a working feedback loop.</span>
+        </footer>
+      </section>
+
+      <section class="slide">
+        <header class="topbar">
+          <div class="brand"><span class="brand-dot"></span> Closing</div>
+          <div class="slide-number"></div>
+        </header>
+        <div class="content">
+          <div class="eyebrow">WaveBack</div>
+          <h1>Touchless feedback, instant recovery.</h1>
+          <p class="lead">A low-friction retail kiosk that turns natural human signals into actionable customer experience data, while giving unhappy customers a reason to return.</p>
+          <div class="grid three" style="margin-top: 46px;">
+            <div class="card">
+              <h3>For customers</h3>
+              <p>Simple, hygienic, and fast.</p>
+            </div>
+            <div class="card">
+              <h3>For stores</h3>
+              <p>Live sentiment without survey fatigue.</p>
+            </div>
+            <div class="card">
+              <h3>For recovery</h3>
+              <p>Negative moments become immediate action.</p>
+            </div>
+          </div>
+        </div>
+        <footer class="footer">
+          <span>Thank you</span>
+          <span>Questions?</span>
+        </footer>
+      </section>
+
+      <div class="progress" aria-hidden="true"><span id="progress"></span></div>
+    </main>
+
+    <script>
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const progress = document.getElementById('progress');
+      let current = 0;
+
+      function updateSlide() {
+        slides.forEach((slide, index) => {
+          slide.classList.toggle('active', index === current);
+          const number = slide.querySelector('.slide-number');
+          if (number) number.textContent = `${String(index + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+        });
+        progress.style.width = `${((current + 1) / slides.length) * 100}%`;
+        const hash = `#${current + 1}`;
+        if (window.location.hash !== hash) {
+          history.replaceState(null, '', hash);
+        }
+      }
+
+      function go(delta) {
+        current = Math.min(slides.length - 1, Math.max(0, current + delta));
+        updateSlide();
+      }
+
+      document.addEventListener('keydown', (event) => {
+        if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(event.key)) {
+          event.preventDefault();
+          go(1);
+        }
+        if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(event.key)) {
+          event.preventDefault();
+          go(-1);
+        }
+        if (event.key === 'Home') {
+          current = 0;
+          updateSlide();
+        }
+        if (event.key === 'End') {
+          current = slides.length - 1;
+          updateSlide();
+        }
+      });
+
+      document.addEventListener('click', (event) => {
+        if (event.target.closest('a, button, code')) return;
+        go(event.shiftKey ? -1 : 1);
+      });
+
+      const fromHash = Number(window.location.hash.replace('#', ''));
+      if (Number.isInteger(fromHash) && fromHash >= 1 && fromHash <= slides.length) {
+        current = fromHash - 1;
+      }
+      updateSlide();
+    </script>
+  </body>
+</html>

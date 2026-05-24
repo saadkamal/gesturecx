@@ -1,6 +1,6 @@
-# WaveBack Local Backend
+# WaveBack Backend
 
-Local FastAPI skeleton for the USB-based Gesture Feedback Kiosk.
+Local FastAPI backend for the USB-based WaveBack gesture feedback kiosk.
 
 ## Run
 
@@ -12,14 +12,17 @@ cd "/Users/saad/feedback project/backend"
 ## Endpoints
 
 - `GET /health` - backend health check.
-- `POST /detect?gesture=thumbs_up` - fake detector for now.
+- `POST /detect-real` - run real gesture detection on the latest camera frame.
 - `GET /stats` - aggregate counts and recent events.
 - `GET /dashboard` - live local dashboard.
+- `GET /kiosk` - consumer-facing kiosk screen.
+- `GET /camera/annotated-stream` - live annotated MJPEG stream.
+- `GET /coupon/qr.svg` - SVG QR code for the demo coupon.
 - `POST /reset` - clear in-memory events.
 
-Fake gestures:
+Detected gestures:
 
 - `thumbs_up`
 - `thumbs_down`
 - `smile`
-- `none`
+- `negative_face`

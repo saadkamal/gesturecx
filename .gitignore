@@ -8,10 +8,14 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .pycache-check/
+.env
+.env.*
+!.env.example
 
 # PlatformIO
 .pio/
 
 # Local editor and temporary files
 .vscode/
+.idea/
 *.log
